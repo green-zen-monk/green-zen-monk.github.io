@@ -59,6 +59,12 @@ jobs:
           cache-dependency-path: |
             prototypes-source/**/package-lock.json
 
+      - name: Install ffmpeg
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes ffmpeg
+
       - name: Resolve publish context
         id: context
         env:
