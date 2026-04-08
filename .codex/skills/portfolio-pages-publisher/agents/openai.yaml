@@ -1,0 +1,4 @@
+interface:
+  display_name: "Portfolio Pages Publisher"
+  short_description: "Export one portfolio prototype for GitHub Pages"
+  default_prompt: "Use $portfolio-pages-publisher to export a selected portfolio prototype version to a GitHub Pages-ready site and update the deploy workflow."

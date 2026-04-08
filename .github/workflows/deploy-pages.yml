@@ -1,0 +1,105 @@
+name: Deploy GitHub Pages
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_repo:
+        description: Private prototypes repository in owner/name format
+        required: true
+        type: string
+      version_id:
+        description: Manifest version id, label, or alias to publish
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Pages
+        uses: actions/configure-pages@v5
+
+      - name: Validate source repo token
+        env:
+          PROTOTYPES_REPO_TOKEN: ${{ secrets.PROTOTYPES_REPO_TOKEN }}
+        shell: bash
+        run: |
+          if [[ -z "${PROTOTYPES_REPO_TOKEN}" ]]; then
+            echo "Missing required secret: PROTOTYPES_REPO_TOKEN" >&2
+            exit 1
+          fi
+
+      - name: Check out prototypes source
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.source_repo }}
+          ref: main
+          token: ${{ secrets.PROTOTYPES_REPO_TOKEN }}
+          path: prototypes-source
+          fetch-depth: 1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: |
+            prototypes-source/**/package-lock.json
+
+      - name: Resolve publish context
+        id: context
+        env:
+          REPOSITORY_NAME: ${{ github.event.repository.name }}
+          REPOSITORY_OWNER: ${{ github.repository_owner }}
+        shell: bash
+        run: |
+          if [[ "${REPOSITORY_NAME,,}" == "${REPOSITORY_OWNER,,}.github.io" ]]; then
+            BASE_PATH="/"
+          else
+            BASE_PATH="/${REPOSITORY_NAME}/"
+          fi
+
+          echo "base_path=${BASE_PATH}" >> "${GITHUB_OUTPUT}"
+          echo "site_url=https://${REPOSITORY_OWNER}.github.io" >> "${GITHUB_OUTPUT}"
+
+      - name: Install prototype dependencies
+        run: npm --prefix prototypes-source install
+
+      - name: Export Pages site
+        run: >
+          node .codex/skills/portfolio-pages-publisher/scripts/export-pages-site.mjs
+          --source-root prototypes-source
+          --version "${{ inputs.version_id }}"
+          --out site
+          --site-url "${{ steps.context.outputs.site_url }}"
+          --base-path "${{ steps.context.outputs.base_path }}"
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

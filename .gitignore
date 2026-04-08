@@ -1,0 +1,6 @@
+/prototypes/*
+!/prototypes/.gitkeep
+/site/
+
+.vscode
+.idea
